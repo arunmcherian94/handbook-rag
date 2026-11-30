@@ -101,7 +101,7 @@ make test
 
 ## Project notes
 
-[NOTES.md](NOTES.md) is the index of the project notes: decisions (ADRs), the dated journal, follow-ups, the reading log and weekly summaries. Work is spec-driven ([ADR-0009](docs/decisions/0009-spec-driven-workflow.md)). Each change starts as a spec in [specs/](specs/) with numbered acceptance criteria, and that spec is reviewed before the build starts.
+[NOTES.md](NOTES.md) is the index of the project notes: decisions (ADRs), the dated journal, follow-ups, the reading log and weekly summaries. Work is spec-driven ([ADR-0009](docs/decisions/0009-spec-driven-workflow.md)). Each change starts as a spec in [specs/](specs/) with numbered acceptance criteria, and that spec is reviewed before the build starts. [How this repo is built with coding agents](docs/workflow.md) covers the specs, gates and guardrails.
 
 ## Troubleshooting
 
