@@ -300,3 +300,14 @@ def test_failed_run_logs_its_partial_folder(monkeypatch, tmp_path):
     rec = json.loads(log.read_text())
     (folder,) = (tmp_path / "runs").iterdir()
     assert rec["status"] == "failed" and rec["run_id"] == folder.name
+
+
+def test_confirm_logs_null_actuals_with_a_reason(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals): the Embedder protocol returns no usage, so ann's actual
+    fields are null with a reason; est_usd is not copied into actual_usd."""
+    log, _ = _main(monkeypatch, tmp_path, paid_env=True)
+    assert ann.main(["run", "--confirm"]) == 0
+    rec = json.loads(log.read_text())
+    assert rec["est_usd"] == 0.0001
+    assert rec["actual_usd"] is None and rec["actual_input_tokens"] is None
+    assert "usage" in rec["actual_note"]

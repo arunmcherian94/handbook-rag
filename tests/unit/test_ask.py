@@ -355,3 +355,32 @@ def test_main_confirm_logs_failed_run(monkeypatch, tmp_path):
         ask_mod.main(["--as", "us-ic", "--confirm", "a question"])
     (line,) = spend_log.read_text().splitlines()
     assert json.loads(line)["status"] == "failed"
+
+
+def test_main_confirm_logs_actual_answer_tokens_and_cost(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals): the spend line carries the answerer's usage (FakeAnswerer:
+    100 in, 20 out) and actual_usd at the default answer model's price; the note says the query
+    embedding isn't in it."""
+    monkeypatch.delenv("ANSWER_MODEL", raising=False)
+    spend_log, _ = _main_env(monkeypatch, tmp_path)
+    assert ask_mod.main(["--as", "us-ic", "--confirm", "a question"]) == 0
+    rec = json.loads(spend_log.read_text())
+    assert (rec["actual_input_tokens"], rec["actual_output_tokens"]) == (100, 20)
+    assert rec["actual_usd"] == pytest.approx((100 * 0.75 + 20 * 4.50) / 1e6)
+    assert "embed" in rec["actual_note"]
+
+
+def test_main_failed_run_logs_null_actuals(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals): a run that fails before usage comes back logs null actuals
+    with a reason, not the estimate."""
+
+    class Boom(FakeAnswerer):
+        def answer(self, system, user):
+            raise RuntimeError("provider down")
+
+    spend_log, _ = _main_env(monkeypatch, tmp_path, answerer=Boom())
+    with pytest.raises(RuntimeError):
+        ask_mod.main(["--as", "us-ic", "--confirm", "a question"])
+    rec = json.loads(spend_log.read_text())
+    assert rec["actual_usd"] is None and rec["actual_input_tokens"] is None
+    assert rec["actual_note"]
