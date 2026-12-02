@@ -43,7 +43,14 @@ from handbook_rag.models import (
     resolve_embed_spec,
 )
 from handbook_rag.prompts import NOT_FOUND, SYSTEM_PROMPT
-from handbook_rag.spend import log_spend, paid
+from handbook_rag.spend import (
+    ANSWER_ONLY,
+    NO_USAGE_FAILED,
+    answer_actuals,
+    log_spend,
+    no_actuals,
+    paid,
+)
 
 SEARCH = """
 -- No section heading (intro text, or a doc without headings): cite the doc title instead.
@@ -316,7 +323,7 @@ def main(argv=None) -> int:
             return 0
         # Built only after confirm, so a dry run needs no API key.
         embedder, answerer = make_embedder(embed_spec), make_answerer(answer_spec)
-        status = "failed"
+        status, result = "failed", None
         try:
             result = ask(conn, embedder, answerer, args.question, principal, args.k)
             status = "ok"
@@ -328,6 +335,14 @@ def main(argv=None) -> int:
                 embed_model=embed_spec,
                 answer_model=answer_spec,
                 status=status,
+                actual=no_actuals(NO_USAGE_FAILED)
+                if result is None
+                else answer_actuals(
+                    answer_spec,
+                    result.tokens["answer_input"],
+                    result.tokens["answer_output"],
+                    ANSWER_ONLY,
+                ),
             )
     print(format_result(result))
     append_trace(result)

@@ -40,7 +40,7 @@ from handbook_rag.models import (
     make_embedder,
     resolve_embed_spec,
 )
-from handbook_rag.spend import log_spend, paid
+from handbook_rag.spend import NO_EMBED_USAGE, log_spend, no_actuals, paid
 
 log = logging.getLogger(__name__)
 
@@ -345,6 +345,7 @@ def main(argv=None) -> int:
                     embed_model=spec,
                     answer_model=None,
                     status=status,
+                    actual=no_actuals(NO_EMBED_USAGE),
                 )
     except (RetriesExhausted, FatalEmbedError) as e:
         log.error("embedding stopped: %s", e)
