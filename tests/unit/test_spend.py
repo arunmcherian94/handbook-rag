@@ -1,8 +1,20 @@
 import json
+from types import SimpleNamespace
 
 import pytest
 
-from handbook_rag.spend import PAID_ENV, answer_actuals, log_spend, no_actuals, paid
+from handbook_rag.spend import (
+    NO_PRICE,
+    NO_USAGE_FAILED,
+    PAID_ENV,
+    PARTIAL,
+    CountingAnswerer,
+    answer_actuals,
+    counted_actuals,
+    log_spend,
+    no_actuals,
+    paid,
+)
 
 
 def test_log_spend_appends_one_line_per_call(tmp_path):
@@ -75,3 +87,41 @@ def test_log_spend_writes_actuals(tmp_path):
     log_spend("ask", 0.01, run_id=None, **common, path=path, actual=actual)
     rec = json.loads(path.read_text())
     assert {k: rec[k] for k in actual} == actual
+
+
+class _Answerer:
+    name = "openai:gpt-5.4-mini"
+
+    def answer(self, system, user):
+        return SimpleNamespace(text="", input_tokens=100, output_tokens=20, truncated=False)
+
+
+def test_counting_answerer_sums_usage_as_each_call_returns():
+    """Follow-up (spend log actuals): the tally grows per returned call, before the caller
+    post-processes the answer."""
+    a = CountingAnswerer(_Answerer())
+    a.answer("s", "u")
+    a.answer("s", "u")
+    assert (a.name, a.calls, a.input_tokens, a.output_tokens) == (_Answerer.name, 2, 200, 40)
+
+
+def test_counted_actuals_ok_partial_and_none():
+    """Follow-up (spend log actuals): ok prices the tally; a failed run with calls is marked
+    partial; a failed run with none is null with a reason."""
+    a = CountingAnswerer(_Answerer())
+    a.answer("s", "u")
+    ok = counted_actuals(_Answerer.name, a, "ok", "n")
+    assert ok["actual_usd"] == pytest.approx((100 * 0.75 + 20 * 4.50) / 1e6)
+    assert ok["actual_note"] == "n"
+    part = counted_actuals(_Answerer.name, a, "failed", "n")
+    assert part["actual_input_tokens"] == 100 and part["actual_note"] == f"{PARTIAL}; n"
+    none = counted_actuals(_Answerer.name, CountingAnswerer(_Answerer()), "failed", "n")
+    assert none["actual_usd"] is None and none["actual_note"] == NO_USAGE_FAILED
+
+
+def test_answer_actuals_unknown_price_keeps_tokens_and_a_fixed_note():
+    """Follow-up (spend log actuals): no price means actual_usd null, never an exception in the
+    caller's finally; the note is a fixed string, not the error text."""
+    a = answer_actuals("openai:nope", 100, 20, note="n")
+    assert a["actual_usd"] is None and a["actual_input_tokens"] == 100
+    assert a["actual_note"] == NO_PRICE

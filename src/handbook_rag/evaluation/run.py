@@ -83,7 +83,8 @@ from handbook_rag.prompts import SYSTEM_PROMPT
 from handbook_rag.spend import (
     ANSWER_ONLY_EVAL,
     NO_RETRIEVAL_USAGE,
-    answer_actuals,
+    CountingAnswerer,
+    counted_actuals,
     log_spend,
     no_actuals,
     paid,
@@ -510,7 +511,6 @@ def run(
     reranker: Reranker | None = None,
     sleep=time.sleep,
     rand=random.random,
-    usage: dict | None = None,
 ) -> Path:
     """Retrieve (and answer, unless answerer is None) every row; write the run folder (AC-7).
     Every retrieval runs as `principal` (spec 0007, AC-8).
@@ -524,9 +524,6 @@ def run(
     and the deep list are cuts of the same reranked list. Spec 0011: retriever picks the mode;
     fts needs no embedder (None). Full mode (an answerer)
     is dense only: ask.ask is the answer path (AC-8).
-
-    usage, if given ({"input": 0, "output": 0}), gets each answer's API token counts added as the
-    row runs, so the spend log has them even when the run fails part way.
     """
     if answerer is not None and retriever != "dense":
         raise ValueError("full mode is dense only; hybrid enters the answer path by ADR (AC-8)")
@@ -569,9 +566,6 @@ def run(
                 result = ask.ask(
                     conn, embedder, answerer, row.question, principal, TOP_K, config_id=config_id
                 )
-                if usage is not None:  # spend log actuals, kept even if a later row fails
-                    usage["input"] += result.tokens["answer_input"]
-                    usage["output"] += result.tokens["answer_output"]
                 chunks = result.chunks
             if lists is not None:
                 deep = lists.reranked[:EVAL_DEPTH] if row.answerable else []
@@ -789,10 +783,10 @@ def main(argv=None) -> int:
                     f"config {args.config!r} has no embeddings for {embedder.name}; "
                     f"run `make embed CONFIG={args.config}` for the cost, then `make paid-embed`"
                 )
-        answerer = None if args.retrieval_only else make_answerer()
+        # Counted for the spend log's actuals (answer tokens from the API's usage).
+        answerer = None if args.retrieval_only else CountingAnswerer(make_answerer())
         reranker = make_reranker() if rerank else None
         out, status = new_run_dir(EVAL_RUNS, meta), "failed"
-        usage = {"input": 0, "output": 0}
         try:
             run(
                 conn,
@@ -807,7 +801,6 @@ def main(argv=None) -> int:
                 out=out,
                 retriever=args.retriever,
                 reranker=reranker,
-                usage=usage,
             )
             status = "ok"
         finally:  # spec 0009, AC-3: logged even when the run fails after spending
@@ -820,9 +813,7 @@ def main(argv=None) -> int:
                 status=status,
                 actual=no_actuals(NO_RETRIEVAL_USAGE)
                 if answerer is None
-                else answer_actuals(
-                    answerer.name, usage["input"], usage["output"], ANSWER_ONLY_EVAL
-                ),
+                else counted_actuals(answerer.name, answerer, status, ANSWER_ONLY_EVAL),
             )
 
     overall = json.loads((out / "summary.json").read_text(encoding="utf-8"))["groups"]["overall"]

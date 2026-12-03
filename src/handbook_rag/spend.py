@@ -30,10 +30,12 @@ def paid(confirm: bool, target: str) -> bool:
 
 
 ANSWER_ONLY = "answer model only; query embedding not included (the Embedder returns no usage)"
-ANSWER_ONLY_EVAL = "answer model only; query embeddings and rerank not included"
+ANSWER_ONLY_EVAL = "answer model only; query embeddings not included"
 NO_EMBED_USAGE = "embeddings only; the Embedder protocol returns no usage"
 NO_RETRIEVAL_USAGE = "retrieval only (embeddings, rerank); usage not threaded through yet"
 NO_USAGE_FAILED = "run failed before the model's usage came back"
+NO_PRICE = "no price for the answer model in ANSWER_MODELS"
+PARTIAL = "partial: the run failed; only calls that returned are counted"
 
 
 def answer_actuals(answer_spec: str, input_tokens: int, output_tokens: int, note: str) -> dict:
@@ -42,8 +44,8 @@ def answer_actuals(answer_spec: str, input_tokens: int, output_tokens: int, note
     callers run this in a `finally`, and the spend line must still be written."""
     try:
         inp, out = answer_usd_per_1m(answer_spec)
-    except ValueError as e:
-        return no_actuals(str(e)) | {
+    except ValueError:
+        return no_actuals(NO_PRICE) | {
             "actual_input_tokens": input_tokens,
             "actual_output_tokens": output_tokens,
         }
@@ -53,6 +55,32 @@ def answer_actuals(answer_spec: str, input_tokens: int, output_tokens: int, note
         "actual_usd": (input_tokens * inp + output_tokens * out) / 1_000_000,
         "actual_note": note,
     }
+
+
+class CountingAnswerer:
+    """Wraps an Answerer and sums each Completion's API usage as it returns, so a run that fails
+    after a model call (parsing the answer, a later row) still logs that call's tokens."""
+
+    def __init__(self, inner):
+        self.inner, self.name = inner, inner.name
+        self.calls = self.input_tokens = self.output_tokens = 0
+
+    def answer(self, system: str, user: str):
+        completion = self.inner.answer(system, user)
+        self.calls += 1
+        self.input_tokens += completion.input_tokens
+        self.output_tokens += completion.output_tokens
+        return completion
+
+
+def counted_actuals(answer_spec: str, answerer: CountingAnswerer, status: str, note: str) -> dict:
+    """Actual fields from a CountingAnswerer's tally. A failed run is marked partial; one where no
+    call returned gets nulls."""
+    if status != "ok":
+        if answerer.calls == 0:
+            return no_actuals(NO_USAGE_FAILED)
+        note = f"{PARTIAL}; {note}"
+    return answer_actuals(answer_spec, answerer.input_tokens, answerer.output_tokens, note)
 
 
 def no_actuals(reason: str) -> dict:

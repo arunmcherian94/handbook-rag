@@ -384,3 +384,20 @@ def test_main_failed_run_logs_null_actuals(monkeypatch, tmp_path):
     rec = json.loads(spend_log.read_text())
     assert rec["actual_usd"] is None and rec["actual_input_tokens"] is None
     assert rec["actual_note"]
+
+
+def test_main_failure_after_the_answer_returned_keeps_its_tokens(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals), review fix: a run that fails after the model's answer came
+    back still logs that answer's tokens, marked partial."""
+    spend_log, _ = _main_env(monkeypatch, tmp_path)
+
+    def boom(*a, **kw):
+        raise RuntimeError("bad parse")
+
+    monkeypatch.setattr(ask_mod, "parse_citations", boom)
+    with pytest.raises(RuntimeError, match="bad parse"):
+        ask_mod.main(["--as", "us-ic", "--confirm", "a question"])
+    rec = json.loads(spend_log.read_text())
+    assert rec["status"] == "failed"
+    assert (rec["actual_input_tokens"], rec["actual_output_tokens"]) == (100, 20)
+    assert rec["actual_note"].startswith(spend.PARTIAL)
