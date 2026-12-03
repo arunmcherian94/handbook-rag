@@ -454,3 +454,35 @@ def test_run_rerank_without_a_reranker_fails_before_embedding(tmp_path):
             out=tmp_path, retriever="rerank",
         )  # fmt: skip
     assert emb.calls == []
+
+
+def test_run_adds_each_answers_usage_and_keeps_it_when_a_row_fails(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals): full mode adds each answer's API usage to `usage` as the
+    row runs, so main's spend line has it even when a later row fails."""
+    from types import SimpleNamespace
+
+    from fakes import FakeAnswerer, FakeEmbedder
+
+    from handbook_rag.evaluation import run as run_mod
+
+    tokens = {"answer_input": 100, "answer_output": 20, "query_embed": 3}
+    monkeypatch.setattr(
+        run_mod.ask, "ask", lambda *a, **kw: SimpleNamespace(chunks=[], tokens=tokens)
+    )
+    monkeypatch.setattr(run_mod.hybrid, "retrieve", lambda *a, **kw: [])
+    recs = iter([{"metrics": {}}])
+
+    def record(*a, **kw):
+        try:
+            return next(recs)
+        except StopIteration:
+            raise RuntimeError("row 2 failed") from None
+
+    monkeypatch.setattr(run_mod, "record", record)
+    usage = {"input": 0, "output": 0}
+    with pytest.raises(RuntimeError, match="row 2 failed"):
+        run_mod.run(
+            None, ROWS, Evidence({}, []), FakeEmbedder(), FakeAnswerer(), principal=None,
+            meta={}, out=tmp_path, usage=usage,
+        )  # fmt: skip
+    assert usage == {"input": 200, "output": 40}  # both rows answered before row 2 failed

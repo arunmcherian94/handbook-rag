@@ -320,6 +320,15 @@ def test_no_raw_pii_in_cli_output_or_saved_turns(monkeypatch, tmp_path, capsys):
         "answer_model",
         "est_usd",
         "status",
+        "actual_input_tokens",
+        "actual_output_tokens",
+        "actual_usd",
+        "actual_note",
+    }
+    # Amended (spend log actuals, #70): the one text field is a fixed constant, never input.
+    assert rec["actual_note"] in {
+        spend.ANSWER_ONLY,
+        spend.NO_USAGE_FAILED,
     }
     assert "PTO" not in path.read_text()
 
