@@ -37,7 +37,14 @@ from handbook_rag.models import (
     resolve_embed_spec,
 )
 from handbook_rag.prompts import AGENT_SYSTEM_PROMPT
-from handbook_rag.spend import log_spend, paid
+from handbook_rag.spend import (
+    ANSWER_ONLY,
+    NO_USAGE_FAILED,
+    answer_actuals,
+    log_spend,
+    no_actuals,
+    paid,
+)
 
 
 def _sha256(text: str) -> str:
@@ -194,7 +201,7 @@ def main(argv=None) -> int:
             raise SystemExit(str(e)) from None
         turn_no = len(session.turns) + 1
         sid = str(session.session_id)
-        status = "failed"
+        status, record = "failed", None
         try:  # everything after the claim sits inside it, so the lease is always released
             # Built only after confirm, so a dry run needs no API key.
             embedder, model = make_embedder(embed_spec), make_chat_model(answer_spec)
@@ -220,6 +227,14 @@ def main(argv=None) -> int:
                 embed_model=embed_spec,
                 answer_model=answer_spec,
                 status=status,
+                actual=no_actuals(NO_USAGE_FAILED)
+                if record is None
+                else answer_actuals(
+                    answer_spec,
+                    record["tokens"]["input"],
+                    record["tokens"]["output"],
+                    ANSWER_ONLY,
+                ),
             )
     print(format_turn(record, sid))
     return 0 if record["state"] != "error" else 1

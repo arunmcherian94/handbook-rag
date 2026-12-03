@@ -80,7 +80,15 @@ from handbook_rag.models import (
     resolve_embed_spec,
 )
 from handbook_rag.prompts import SYSTEM_PROMPT
-from handbook_rag.spend import log_spend, paid
+from handbook_rag.spend import (
+    ANSWER_ONLY_EVAL,
+    NO_RETRIEVAL_USAGE,
+    CountingAnswerer,
+    counted_actuals,
+    log_spend,
+    no_actuals,
+    paid,
+)
 
 HEADLINE = ("chunk_fact_recall@5", "chunk_all_required@5", "chunk_mrr", "retrieved_tokens@5")
 
@@ -775,7 +783,8 @@ def main(argv=None) -> int:
                     f"config {args.config!r} has no embeddings for {embedder.name}; "
                     f"run `make embed CONFIG={args.config}` for the cost, then `make paid-embed`"
                 )
-        answerer = None if args.retrieval_only else make_answerer()
+        # Counted for the spend log's actuals (answer tokens from the API's usage).
+        answerer = None if args.retrieval_only else CountingAnswerer(make_answerer())
         reranker = make_reranker() if rerank else None
         out, status = new_run_dir(EVAL_RUNS, meta), "failed"
         try:
@@ -802,6 +811,9 @@ def main(argv=None) -> int:
                 embed_model=embedder and embedder.name,
                 answer_model=answerer and answerer.name,
                 status=status,
+                actual=no_actuals(NO_RETRIEVAL_USAGE)
+                if answerer is None
+                else counted_actuals(answerer.name, answerer, status, ANSWER_ONLY_EVAL),
             )
 
     overall = json.loads((out / "summary.json").read_text(encoding="utf-8"))["groups"]["overall"]

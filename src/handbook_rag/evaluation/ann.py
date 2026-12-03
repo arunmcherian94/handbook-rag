@@ -55,7 +55,7 @@ from handbook_rag.models import (
     embed_usd_per_1m,
     make_embedder,
 )
-from handbook_rag.spend import log_spend, paid
+from handbook_rag.spend import NO_EMBED_USAGE, log_spend, no_actuals, paid
 
 DIMS = 1536  # ANN_MODEL's size: HNSW needs a typed column
 INDEX = "hnsw_chunks_embedding"
@@ -731,6 +731,7 @@ def run_main(confirm: bool) -> int:
                 embed_model=model,
                 answer_model=None,
                 status=status,
+                actual=no_actuals(NO_EMBED_USAGE),
             )
 
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))

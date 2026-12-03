@@ -320,5 +320,43 @@ def test_no_raw_pii_in_cli_output_or_saved_turns(monkeypatch, tmp_path, capsys):
         "answer_model",
         "est_usd",
         "status",
+        "actual_input_tokens",
+        "actual_output_tokens",
+        "actual_usd",
+        "actual_note",
+    }
+    # Amended (spend log actuals, #70): the one text field is a fixed constant, never input.
+    assert rec["actual_note"] in {
+        spend.ANSWER_ONLY,
+        spend.NO_USAGE_FAILED,
     }
     assert "PTO" not in path.read_text()
+
+
+def test_paid_turn_logs_actual_tokens_and_cost(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals): the spend line carries the turn's summed model usage
+    (final_step: 100 in, 20 out) and actual_usd at the answer model's price."""
+    _, _, path = env(monkeypatch, tmp_path, paid=True)
+    monkeypatch.setattr(
+        cli, "make_chat_model", lambda spec: FakeChatModel([final_step(OUT_OF_SCOPE)])
+    )
+    assert cli.main(["--as", "us-ic", "--confirm", "q"]) == 0
+    rec = json.loads(path.read_text())
+    assert (rec["actual_input_tokens"], rec["actual_output_tokens"]) == (100, 20)
+    assert rec["actual_usd"] == pytest.approx((100 * 0.75 + 20 * 4.50) / 1e6)
+    assert "embed" in rec["actual_note"]
+
+
+def test_failed_turn_logs_null_actuals(monkeypatch, tmp_path):
+    """Follow-up (spend log actuals): no record, no usage: null actuals with a reason."""
+    _, _, path = env(monkeypatch, tmp_path, paid=True)
+    monkeypatch.setattr(cli, "make_chat_model", lambda spec: FakeChatModel([]))
+
+    def boom(*a, **kw):
+        raise RuntimeError("crash")
+
+    monkeypatch.setattr(cli, "run_turn", boom)
+    with pytest.raises(RuntimeError):
+        cli.main(["--as", "us-ic", "--confirm", "q"])
+    rec = json.loads(path.read_text())
+    assert rec["actual_usd"] is None and rec["actual_note"]

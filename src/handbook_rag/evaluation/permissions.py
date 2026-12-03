@@ -62,7 +62,7 @@ from handbook_rag.models import (
     resolve_embed_spec,
 )
 from handbook_rag.policy import Policy
-from handbook_rag.spend import log_spend, paid
+from handbook_rag.spend import NO_RETRIEVAL_USAGE, log_spend, no_actuals, paid
 
 ADMIN = "admin"
 ADMIN_DEPTH = max(PERMISSIONS_KS)  # AC-11: admin's top 20 is both the validity set and over-block's
@@ -810,6 +810,7 @@ def main(argv=None) -> int:
                 embed_model=embedder.name if embedder else None,
                 answer_model=None,
                 status=status,
+                actual=no_actuals(NO_RETRIEVAL_USAGE),
             )
 
     summary = json.loads((out / "summary.json").read_text(encoding="utf-8"))

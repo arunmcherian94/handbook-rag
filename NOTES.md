@@ -81,3 +81,4 @@ Older specs cite eval decisions by letter. They map to: (a) and (c), (d), (f) â†
 - [2026-11-24: guardrails build, spec 0014](docs/journal/2026-11-24-guardrails-build.md)
 - [2026-11-25: retry-path smoke turns (no retry in 4 attempts)](docs/journal/2026-11-25-retry-smoke-turn.md)
 - [2026-11-27: trajectory evals, build and first agent baseline, spec 0015](docs/journal/2026-11-27-trajectory-eval-run.md)
+- [2026-12-03: spend log actuals for every paid path (#70)](docs/journal/2026-12-03-spend-log-actuals.md)
